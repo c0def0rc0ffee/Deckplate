@@ -138,7 +138,9 @@ tiles = ["clock", "date", "weather"]
 #   counter    step = 1 (negative counts down);  reset = true resets
 #   A key may carry lamp = { url = "http://player:8080/jsonrpc", token_file = "..." }
 #   and wears the status lamp for that address whatever it does when pressed;
-#   every_ms, insecure and expect as on a status key. With kind = "wled" the
+#   every_ms, insecure and expect as on a status key. A machine with no web
+#   page takes url = "tcp://desktop:3389": green while that port accepts a
+#   connection, and nothing is sent to it. With kind = "wled" the
 #   url is a WLED device's own and the lamp is green while the lights are on.
 #   With kind = "page" there is no url: the lamp sums the lamps of the keys on
 #   another page, page = "Network" (or the page the key's own action leads

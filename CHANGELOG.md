@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A key's lamp can watch a machine with no web page. Give the lamp
+  `url = "tcp://host:port"`, a remote desktop's 3389 say, and it is green
+  while that port accepts a connection and red while it refuses or does
+  not answer. The connection is opened and closed with nothing sent, so
+  the machine sees no attempt to log in. A tcp address must name a host
+  and a port and nothing more, and only a web lamp takes one.
 - Only one configuration window opens. A click on the desktop icon or on
   Open in the tray while the window is already open asks that window to
   come forward instead of opening another; whether the desktop raises it

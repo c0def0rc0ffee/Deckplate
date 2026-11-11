@@ -1519,3 +1519,25 @@ name = "Network"
         cfg.parse(text.replace("[[0, 0], [0, 1]]", "[[0, 0, 1]]"), "/base")
     with pytest.raises(cfg.ConfigError, match="needs 'page'"):
         cfg.parse(text.replace('action = { type = "page", page = "Network" }', 'action = { type = "page", page = "next" }'), "/base")
+
+
+def test_a_web_lamp_takes_a_tcp_host_and_port_and_refuses_anything_less():
+    """<summary>
+    A web lamp may watch ``tcp://host:port`` for a machine with no web page;
+    a tcp address without a port, with a path, or on a wled lamp is refused.
+    </summary>
+    <remarks>The address is kept exactly as written, so the page shows it
+    back unchanged and the monitor keys its answer by the same text.</remarks>"""
+    base = '[[pages]]\nname = "A"\n[[pages.keys]]\nrow = 0\ncolumn = 0\nlabel = "Desk"\n'
+    config = cfg.parse(base + 'lamp = { url = "tcp://desktop.test:3389" }\n', Path("/base"))
+    lamp = config.pages[0].keys[(0, 0)].lamp
+    assert lamp.kind == "web" and lamp.url == "tcp://desktop.test:3389"
+    document = cfg.document_from_config(config)
+    assert document["pages"][0]["keys"][0]["lamp"]["url"] == "tcp://desktop.test:3389"
+    assert cfg.parse(cfg.to_toml(document), Path("/base")).pages[0].keys[(0, 0)].lamp.url == "tcp://desktop.test:3389"
+    for bad in ("tcp://desktop.test", "tcp://:3389", "tcp://desktop.test:3389/path",
+                "tcp://desktop.test:99999", "tcp://desktop.test:0", "tcp://user@desktop.test:22"):
+        with pytest.raises(cfg.ConfigError, match="tcp://host:port"):
+            cfg.parse(base + f'lamp = {{ url = "{bad}" }}\n', Path("/base"))
+    with pytest.raises(cfg.ConfigError, match="http:// or https://"):
+        cfg.parse(base + 'lamp = { kind = "wled", url = "tcp://lights.test:80" }\n', Path("/base"))

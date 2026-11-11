@@ -17,7 +17,10 @@ a key press must not wait behind that. The loop reads results under a lock
 and never blocks.
 
 An address is up when it answers with a status below 400, or, when the key
-names ``expect``, when that text appears in the body. A connection refused,
+names ``expect``, when that text appears in the body. A lamp address written
+``tcp://host:port`` is not asked anything: it is up while that port accepts a
+connection, which is how a machine with no web page of its own, a remote
+desktop say, can wear a lamp. A connection refused,
 a timeout and a 500 are all down; the reason is logged once per change, not
 once per poll, so a service that is down for a week costs two lines.
 
@@ -27,10 +30,12 @@ Nothing here touches the deck.
 
 from __future__ import annotations
 
+import socket
 import threading
 import time
 from dataclasses import dataclass
 from typing import Callable
+from urllib.parse import urlsplit
 
 import requests
 import urllib3
@@ -67,8 +72,13 @@ def probe(watch: Watch, timeout: float = TIMEOUT_S) -> bool:
     <param name="watch">What to ask.</param>
     <param name="timeout">Seconds to wait.</param>
     <returns>True when it answers as the watch expects.</returns>
+    <remarks>A ``tcp://`` address goes to <see cref="probe_port"/> instead,
+    and nothing is sent to it.</remarks>
     <exception cref="requests.RequestException">It could not be reached.</exception>
-    <exception cref="OSError">The watch names a credentials file that cannot be read.</exception>"""
+    <exception cref="OSError">The watch names a credentials file that cannot be
+    read, or a ``tcp://`` port that refuses or does not answer.</exception>"""
+    if watch.url.startswith("tcp://"):
+        return probe_port(watch.url, timeout)
     if watch.insecure:
         # The key asked for an unverified certificate, so the warning urllib3
         # prints for one is noise in the daemon's log, not news.
@@ -80,6 +90,21 @@ def probe(watch: Watch, timeout: float = TIMEOUT_S) -> bool:
     if watch.expect:
         return watch.expect in response.text
     return response.status_code < 400
+
+
+def probe_port(url: str, timeout: float = TIMEOUT_S) -> bool:
+    """<summary>Open a connection to a ``tcp://host:port`` address and close it again.</summary>
+    <param name="url">The address, already checked by the config to name a host and a port.</param>
+    <param name="timeout">Seconds to wait for the connection.</param>
+    <returns>True, once the port has accepted the connection.</returns>
+    <remarks>Nothing is written to the connection: it is opened and closed,
+    the least a machine can be asked, so a remote desktop or a shell server
+    sees one connection come and go and no attempt to log in.</remarks>
+    <exception cref="OSError">The port refused, the host did not answer in
+    time, or the name did not resolve; the monitor counts any of them as down.</exception>"""
+    parts = urlsplit(url)
+    with socket.create_connection((parts.hostname, parts.port), timeout=timeout):
+        return True
 
 
 class StatusMonitor:

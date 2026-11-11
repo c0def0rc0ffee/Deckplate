@@ -1876,7 +1876,7 @@
       url.placeholder = wled ? "http://lights.local/" : "http://player:8080/jsonrpc";
       help.textContent = wled
         ? "The WLED device's own address, as on a lights key. Green while the lights are on, red while they are off, grey while the device cannot be reached. Clear the address to take the lamp off."
-        : "Green while the address answers, red while it does not, whatever the key does when pressed. For the key that opens the Kodi page, give the player's JSON RPC address and its credentials file. Clear the address to take the lamp off.";
+        : "Green while the address answers, red while it does not, whatever the key does when pressed. For a machine with no web page, a remote desktop say, give tcp://host:port and the lamp is green while that port accepts a connection. For the key that opens the Kodi page, give the player's JSON RPC address and its credentials file. Clear the address to take the lamp off.";
     };
     const urlField = el("div", { class: "field" }, [el("label", { text: "Address to watch" }), url, help]);
     const secondsField = el("div", { class: "field" }, [el("label", { text: "Ask every (seconds)" }), seconds]);

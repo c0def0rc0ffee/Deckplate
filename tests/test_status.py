@@ -138,3 +138,29 @@ def test_a_watch_with_a_credentials_file_sends_it_and_a_bare_one_does_not(monkey
     assert probe(Watch("http://player.test/jsonrpc", token_file=str(token))) is True
     assert probe(Watch("http://plain.test/")) is True
     assert sent == [("http://player.test/jsonrpc", "Basic abc123"), ("http://plain.test/", None)]
+
+
+def test_a_tcp_address_is_up_while_its_port_accepts_a_connection_and_down_when_refused():
+    """<summary>
+    A ``tcp://`` watch opens a connection to a port on this machine and
+    closes it: up while something listens there, an OSError once nothing does.
+    </summary>
+    <remarks>A real socket on the loopback address, so no network beyond
+    this machine is touched. The port is closed again before the second
+    probe, which is the refused case a powered off desktop gives.</remarks>"""
+    import socket
+
+    import pytest
+
+    from deckplate.status import probe
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+    try:
+        assert probe(Watch(f"tcp://127.0.0.1:{port}"), timeout=2) is True
+    finally:
+        server.close()
+    with pytest.raises(OSError):
+        probe(Watch(f"tcp://127.0.0.1:{port}"), timeout=2)

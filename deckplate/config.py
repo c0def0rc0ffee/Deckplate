@@ -52,8 +52,9 @@ STRIP_TILE_KINDS = ("clock", "date", "weather", "playing", "system", "blank")
 # Where a playing panel reads from: the desktop's own players over the
 # session bus, or a Kodi player at an address of its own.
 PLAYING_SOURCES = ("local", "kodi")
-# What a key's lamp watches: a web address that answers, or a WLED device
-# whose lights are on.
+# What a key's lamp watches: a web address that answers (or a tcp://host:port
+# that accepts a connection), a WLED device whose lights are on, or the other
+# lamps on a page.
 LAMP_KINDS = ("web", "wled", "page")
 # How a key that follows a player names what is playing over the picture:
 # not at all, on a band along the bottom, or scrolling along the bottom.
@@ -1530,7 +1531,7 @@ def _parse_lamp(table: Any, where: str, page_target: str | None = None) -> LampS
     their own terms. Whether its page exists is checked once every page
     has been read, by <see cref="_check_lamp_page"/>.</remarks>
     <exception cref="ConfigError">Not a table, no address, an address that is
-    not http or https, an unknown kind, a page lamp with no page to watch,
+    not http or https (or, for a web lamp, tcp with a host and a port), an unknown kind, a page lamp with no page to watch,
     or a field of the wrong type.</exception>"""
     if table is None:
         return None
@@ -1555,8 +1556,11 @@ def _parse_lamp(table: Any, where: str, page_target: str | None = None) -> LampS
             keys.append((entry[0], entry[1]))
         return LampSettings(kind="page", page=page, keys=tuple(keys))
     url = _str(table, "url", here, required=True) or ""
-    if not url.startswith(("http://", "https://")):
-        raise ConfigError(f"{here}: 'url' must start with http:// or https://")
+    if kind == "web" and url.startswith("tcp://"):
+        _check_tcp_address(url, here)
+    elif not url.startswith(("http://", "https://")):
+        raise ConfigError(f"{here}: 'url' must start with http:// or https://"
+                          + (", or be tcp://host:port" if kind == "web" else ""))
     insecure = table.get("insecure", False)
     if not isinstance(insecure, bool):
         raise ConfigError(f"{here}: 'insecure' must be true or false")
@@ -1573,6 +1577,28 @@ def _parse_lamp(table: Any, where: str, page_target: str | None = None) -> LampS
         token_file=_str(table, "token_file", here) or None,
         kind=kind,
     )
+
+
+def _check_tcp_address(url: str, here: str) -> None:
+    """<summary>
+    Check a lamp's ``tcp://host:port`` address names a host and a port and nothing else.
+    </summary>
+    <param name="url">The address as written.</param>
+    <param name="here">How to name the lamp in an error.</param>
+    <remarks>A path or a query would mean nothing to a bare connection, so
+    one is refused rather than ignored, the same way a stray field is.</remarks>
+    <exception cref="ConfigError">No host, no port, a port out of range, or
+    anything after the port.</exception>"""
+    from urllib.parse import urlsplit
+    message = f"{here}: a tcp address must be tcp://host:port, such as tcp://desktop:3389"
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        raise ConfigError(message) from None
+    if not parts.hostname or port is None or not 0 < port < 65536 or parts.path not in ("", "/") \
+            or parts.query or parts.fragment or parts.username or parts.password:
+        raise ConfigError(message)
 
 
 def _parse_action(table: Any, where: str, nested: bool = False) -> Action:
