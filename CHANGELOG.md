@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The settings window is laid out afresh. Its sections are a list down the
+  left, Deck, Presses, Pages, Pictures, Media centre and Application, each
+  with a picture, and the one chosen fills the right in bordered boxes with
+  each label beside its control. The up and down arrows move through the
+  list, Control with Page Down or Page Up changes section from anywhere in
+  the window, and it opens again on the section it was left on. The strip
+  panels' visible area is now under Deck, and the tray icon, the editor
+  position and the local API are under Application. No setting was added,
+  removed or renamed.
 - A key's lamp can watch a machine with no web page. Give the lamp
   `url = "tcp://host:port"`, a remote desktop's 3389 say, and it is green
   while that port accepts a connection and red while it refuses or does

@@ -71,7 +71,9 @@ weather has the weather place (with a search) and units in its own editor.
 The cog in the header opens the settings window for what applies to the
 whole deck: brightness at start, idle sleep, the deck wide background, the
 strip panels' visible area, the pictures folder with what uses each picture
-and a Delete for the unused ones, the tray icon, and where the API listens. Every change
+and a Delete for the unused ones, the tray icon, and where the API listens. They are
+in six sections chosen from a list down the left of the window: Deck, Presses,
+Pages, Pictures, Media centre and Application. Every change
 saves a moment after you make it and the deck updates at once; Undo (or
 Ctrl+Z outside a text field) steps back.
 

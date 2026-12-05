@@ -563,8 +563,8 @@ button.toggle.attention::after {
  * so nothing can be left behind on screen. The z-index only has to beat the
  * page, as nothing else in this file sets one.
  *
- * Three widths come off the same box: the plain dialog, the wide settings
- * window, and the wider still icon gallery, each capped as a share of the
+ * Three widths come off the same box: the plain dialog, the settings
+ * window, and the icon gallery, each capped as a share of the
  * viewport so a small window still shows the whole thing.
  * </remarks>
  */
@@ -589,7 +589,6 @@ button.danger-solid { background: var(--bad); color: #fff; }
 .help.bad { color: var(--bad); margin-top: 6px; }
 .page-row .page-name { flex: 1; padding: 6px 4px; }
 label.check { display: flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; }
-.span-all { grid-column: 1 / -1; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .gallery-item {
   display: flex; align-items: center; gap: 10px;
@@ -744,10 +743,25 @@ details.second[open] > summary { margin-bottom: 12px; }
 /**
  * <summary>The settings window, opened from the cog in the header.</summary>
  * <remarks>
- * The grid fills automatically at a minimum column width, so the sections lay
- * themselves out from one column in a narrow window up to three in a wide one
- * without a breakpoint. A section that has to run the full width says so with
- * span-all rather than being placed by hand.
+ * Two columns at a fixed height: the list of sections down the left and the
+ * section showing on the right. The height is fixed so the window does not
+ * change size from one section to the next, and only the section's own page
+ * scrolls, which keeps the list, the heading and Close in view the whole
+ * time. app.js builds the frame and fills the page.
+ *
+ * The entries in the list are buttons, so each has to take back what the
+ * page gives every button: the filled background, the dark text and the
+ * weight. The one showing is marked twice, by a tint and by a bar down its
+ * left edge, so it is not told apart by colour alone.
+ *
+ * Inside a box a field is a row, its label on the left and its control on
+ * the right, with any help text under the control. Only fields that are
+ * direct children of a box are rows; a field nested deeper, such as the
+ * credentials pair, keeps the stacked form it has everywhere else.
+ *
+ * Under 700px the list becomes a wrapping strip across the top and the rows
+ * stack again, since two columns of each no longer fit. There, and in a
+ * window under 520px high, the whole window scrolls instead of the page.
  * </remarks>
  */
 button.icon {
@@ -756,20 +770,111 @@ button.icon {
   color: var(--steel);
 }
 button.icon:hover { color: var(--ink); }
-.modal.wide {
+.modal.settings {
   width: min(920px, 94vw);
-  max-height: 88vh;
-  overflow: auto;
-  padding: 18px 22px 22px;
+  height: min(680px, 90vh);
+  padding: 0;
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  overflow: hidden;
+}
+.settings-nav {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--rule);
+  overflow-y: auto;
+}
+button.settings-tab {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 44px;
+  padding: 8px 12px 8px 16px;
+  background: transparent; color: var(--ink);
+  border-radius: var(--radius);
+  font-weight: 500; text-align: left;
+}
+button.settings-tab:hover { background: rgba(232, 237, 242, 0.06); filter: none; }
+button.settings-tab[aria-selected="true"] { background: var(--signal-soft); font-weight: 600; }
+button.settings-tab[aria-selected="true"]::before {
+  content: ""; position: absolute; left: 5px; top: 9px; bottom: 9px; width: 4px;
+  border-radius: 2px; background: var(--signal);
+}
+.settings-tab-icon { display: inline-flex; flex: none; color: var(--steel); }
+button.settings-tab[aria-selected="true"] .settings-tab-icon { color: var(--ink); }
+.settings-main {
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0;
+  padding: 16px 22px 16px;
+}
+.settings-note { margin: 0 0 12px; }
+.settings-main > h2 { font-size: 19px; margin: 0 0 8px; }
+.settings-about { margin: 0 0 12px; }
+.settings-page {
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  /* The scrollbar's room is kept whether or not it shows, so the boxes are
+     the same width in a short section as in a long one. */
+  scrollbar-gutter: stable;
+  padding-right: 10px;
+  /* Room for the focus ring of a control against the left edge, which the
+     scrolling box would otherwise cut off. */
+  padding-left: 3px; margin-left: -3px;
+}
+.settings-foot {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding-top: 14px;
+}
+.group {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 10px 14px 14px;
+  margin-bottom: 14px;
+}
+.group:last-child { margin-bottom: 2px; }
+.group > h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.group > p { margin: 8px 0 0; }
+.group > .field {
+  display: grid;
+  grid-template-columns: minmax(150px, 36%) minmax(0, 1fr);
+  column-gap: 14px; align-items: center;
+  margin: 12px 0 0;
+}
+.group > .field > label {
+  grid-column: 1;
+  margin: 0; font-size: inherit; color: var(--ink);
+  text-transform: none; letter-spacing: 0;
+}
+.group > .field > :not(label) { grid-column: 2; }
+.group > .field > input[type="number"] { width: 120px; }
+.group > .help { color: var(--steel); font-size: 12px; margin-top: 8px; }
+/* A text box that is switched off has to look it: the page's own rule dims a
+   select but not an input, and the per page boxes on Pages are off until
+   their tick is on. */
+.settings-page input:disabled { opacity: 0.45; cursor: default; }
+/* A long path breaks where it must and a picture's Delete drops under its
+   name, so a narrow window never has to be scrolled sideways. */
+.settings-page .kbd { overflow-wrap: anywhere; }
+.settings-page .gallery { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.settings-page .gallery-item { flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .modal.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--rule); padding: 8px; }
+  button.settings-tab { width: auto; }
+  .group > .field { grid-template-columns: minmax(0, 1fr); }
+  .group > .field > label, .group > .field > :not(label) { grid-column: 1; }
+  .group > .field > label { margin-bottom: 5px; }
+}
+/* In a narrow or a short window, which is also what a large zoom gives, the
+   fixed parts would leave the section's page a sliver. There the whole
+   window scrolls as one and nothing inside it does. */
+@media (max-width: 700px), (max-height: 520px) {
+  .modal.settings { height: auto; max-height: 94vh; overflow-y: auto; }
+  .settings-nav { overflow-y: visible; }
+  .settings-main { min-height: auto; }
+  .settings-page { flex: none; overflow: visible; }
 }
 .modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .modal-head h2 { margin: 0; flex: 1; }
-.settings-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 18px 28px;
-}
-.settings-grid h3 { font-size: 13px; color: var(--steel); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 10px; }
 .places { list-style: none; margin: 6px 0 0; padding: 0; }
 .places li { padding: 5px 8px; border-radius: 6px; cursor: pointer; }
 .places li:hover { background: var(--signal-soft); }

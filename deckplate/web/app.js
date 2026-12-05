@@ -3622,6 +3622,50 @@
   let settingsRoot = null;
 
   /**
+   * <summary>The sections of the settings window, in the order the list down its left shows them.</summary>
+   * <remarks>
+   * Each has the id <see cref="settingsSection"/> holds, the name on its entry
+   * in the list and over its page, the line that stands under that heading,
+   * and a picture: the inside of a 24 unit svg, drawn in strokes so it takes
+   * the colour of the text beside it. What goes on each page is decided in
+   * <see cref="renderSettings"/>, under the same id.
+   *
+   * Six, not one for each box, so the list stays short enough to read at a
+   * glance: the strip's measurement sits with the deck it is a measurement
+   * of, and the tray, this window and the local API share one page as the
+   * three things that are about the program and not the deck.
+   * </remarks>
+   */
+  const SETTINGS_SECTIONS = [
+    { id: "deck", name: "Deck",
+      about: "Brightness, sleep and the look of the whole deck. One key or one panel is changed by clicking it on the deck view.",
+      icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M3 12h18"/>' },
+    { id: "presses", name: "Presses",
+      about: "How long a hold is and how quick a double press is, for every key that has either.",
+      icon: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>' },
+    { id: "pages", name: "Pages",
+      about: "Bring a page up by itself when the program it belongs to is in front.",
+      icon: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>' },
+    { id: "pictures", name: "Pictures",
+      about: "Every picture uploaded for a key, and which keys show it.",
+      icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>' },
+    { id: "media", name: "Media centre",
+      about: "Where Kodi answers, for every key that sends it a remote control action.",
+      icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M10 8l5 2.5-5 2.5z"/><path d="M8 21h8"/>' },
+    { id: "application", name: "Application",
+      about: "The tray icon, how this window is arranged, and where the daemon listens.",
+      icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>' },
+  ];
+
+  /**
+   * <summary>The id of the section the settings window shows, or will show when next opened.</summary>
+   * <remarks>Kept outside the window so closing it and opening it again
+   * comes back to the same section. It lasts as long as the page does and is
+   * not saved anywhere.</remarks>
+   */
+  let settingsSection = SETTINGS_SECTIONS[0].id;
+
+  /**
    * <summary>Open the settings window with a fresh picture list.</summary>
    * <remarks>
    * The picture list says which keys use each picture, and that changes every
@@ -3629,25 +3673,108 @@
    * than shown as it was when the page loaded. A stale list left a picture
    * marked as in use, with its Delete button off, after the key had let go of
    * it.
+   *
+   * The window is two columns. Down the left is the list of sections, which a
+   * screen reader hears as page tabs: it is one stop for the Tab key, the up
+   * and down arrows move through it with Home and End for its two ends, and
+   * moving shows that section at once. On the right, and always in view, are
+   * the line saying changes are saved as they are made, the section's name
+   * and what it is for, and Close at the foot; only the section's own page
+   * between them scrolls. Control with Page Down or Page Up changes section
+   * from anywhere in the window and takes the keyboard to the list. This
+   * file builds the frame once; <see cref="renderSettings"/> fills it.
+   *
+   * While it is open the page behind is inert, so the keyboard cannot wander
+   * out under the backdrop, and closing it by any route gives the keyboard
+   * back to whatever opened it, the cog unless that has gone.
    * </remarks>
    */
   async function openSettings() {
     if (settingsRoot) return;
+    const opener = document.activeElement;
     await loadImages();
     const backdrop = el("div", { class: "modal-backdrop" });
-    const box = el("div", { class: "modal wide", role: "dialog", "aria-modal": "true", "aria-label": "Settings" });
-    const close = el("button", { type: "button", class: "ghost small", text: "Close" });
-    settingsRoot = el("div", { class: "settings-grid" });
-    box.append(el("div", { class: "modal-head" }, [el("h2", { text: "Settings" }), close]), settingsRoot);
-    const finish = () => { backdrop.remove(); settingsRoot = null; document.removeEventListener("keydown", onKey, true); };
+    const box = el("div", { class: "modal settings", role: "dialog", "aria-modal": "true", "aria-label": "Settings" });
+    const close = el("button", { type: "button", class: "ghost", text: "Close" });
+    const tabs = SETTINGS_SECTIONS.map(section => {
+      const tab = el("button", { type: "button", class: "settings-tab", role: "tab",
+        id: "settingsTab-" + section.id }, [
+        el("span", { class: "settings-tab-icon", "aria-hidden": "true",
+          html: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + section.icon + "</svg>" }),
+        el("span", { text: section.name }),
+      ]);
+      tab.addEventListener("click", () => showSettingsSection(section.id, false));
+      return tab;
+    });
+    const list = el("div", { class: "settings-nav", role: "tablist", "aria-orientation": "vertical", "aria-label": "Settings sections" }, tabs);
+    settingsRoot = el("div", { class: "settings-page", id: "settingsPanel", role: "tabpanel", tabindex: "0" });
+    box.append(list, el("div", { class: "settings-main" }, [
+      el("p", { class: "settings-note", text: "Changes take effect straight away and are saved as you make them." }),
+      el("h2", { id: "settingsHeading" }),
+      el("p", { id: "settingsAbout", class: "settings-about" }),
+      settingsRoot,
+      el("div", { class: "settings-foot" }, [close]),
+    ]));
+    /**
+     * <summary>Move the given number of sections along the list and take the keyboard there.</summary>
+     * <param name="by">1 for the next section, -1 for the one before. The
+     * list wraps, so the next after the last is the first.</param>
+     */
+    const step = by => {
+      const at = SETTINGS_SECTIONS.findIndex(section => section.id === settingsSection);
+      const count = SETTINGS_SECTIONS.length;
+      showSettingsSection(SETTINGS_SECTIONS[(at + by + count) % count].id, true);
+    };
+    list.addEventListener("keydown", e => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === "ArrowDown") step(1);
+      else if (e.key === "ArrowUp") step(-1);
+      else if (e.key === "Home") showSettingsSection(SETTINGS_SECTIONS[0].id, true);
+      else if (e.key === "End") showSettingsSection(SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1].id, true);
+      else return;
+      e.preventDefault();
+    });
+    box.addEventListener("keydown", e => {
+      if (!e.ctrlKey || capturing) return;
+      if (e.key === "PageDown") step(1);
+      else if (e.key === "PageUp") step(-1);
+      else return;
+      e.preventDefault();
+    });
+    // The page behind is made inert while the window is open, so the Tab key
+    // stays inside it. Only what was live before is switched off, and only
+    // that is switched back on. A dialog opened from in here adds its own
+    // backdrop to the body afterwards and so is not touched.
+    const behind = [...document.body.children].filter(node => !node.inert);
+    const finish = () => {
+      backdrop.remove();
+      settingsRoot = null;
+      document.removeEventListener("keydown", onKey, true);
+      for (const node of behind) node.inert = false;
+      const back = opener && opener.isConnected && opener !== document.body ? opener : $("#settingsBtn");
+      back.focus();
+    };
     const onKey = e => { if (e.key === "Escape" && !capturing) { e.preventDefault(); finish(); } };
     close.addEventListener("click", finish);
     backdrop.addEventListener("click", e => { if (e.target === backdrop) finish(); });
     document.addEventListener("keydown", onKey, true);
+    for (const node of behind) node.inert = true;
     backdrop.append(box);
     document.body.append(backdrop);
+    showSettingsSection(settingsSection, true);
+  }
+
+  /**
+   * <summary>Show one section of the open settings window.</summary>
+   * <param name="id">An id from <see cref="SETTINGS_SECTIONS"/>.</param>
+   * <param name="focus">True to put the keyboard on that section's entry in
+   * the list, which is what moving by key wants. A click leaves the focus
+   * where the click put it.</param>
+   */
+  function showSettingsSection(id, focus) {
+    settingsSection = id;
     renderSettings();
-    close.focus();
+    if (focus && settingsRoot) document.getElementById("settingsTab-" + settingsSection).focus();
   }
 
   /**
@@ -3658,169 +3785,242 @@
    * caret out of whatever was being typed in. The follow the focused window
    * checkbox is the deliberate exception, because it enables the row of per
    * page match boxes below it and they have to appear at once.
+   *
+   * Only the section in <see cref="settingsSection"/> is built. The list is
+   * marked to match, the heading and the line under it are set, and the page
+   * is filled with that section's boxes. A redraw of the section already
+   * showing keeps how far down it was scrolled; a change of section starts
+   * at the top. Last, every field's label is tied to its control. A section id that is not in the list falls back to the first.
    * </remarks>
    */
   function renderSettings() {
     const root = settingsRoot;
     if (!root) return;
+    const section = SETTINGS_SECTIONS.find(entry => entry.id === settingsSection) || SETTINGS_SECTIONS[0];
+    settingsSection = section.id;
+    for (const tab of root.closest(".modal").querySelectorAll(".settings-tab")) {
+      const current = tab.id === "settingsTab-" + section.id;
+      tab.setAttribute("aria-selected", current ? "true" : "false");
+      if (current) tab.setAttribute("aria-controls", "settingsPanel");
+      else tab.removeAttribute("aria-controls");
+      tab.tabIndex = current ? 0 : -1;
+    }
+    document.getElementById("settingsHeading").textContent = section.name;
+    document.getElementById("settingsAbout").textContent = section.about;
+    root.setAttribute("aria-labelledby", "settingsTab-" + section.id);
+    const scrolled = root.dataset.section === section.id ? root.scrollTop : 0;
+    root.dataset.section = section.id;
     root.innerHTML = "";
 
-    // Deck
-    root.append(el("div", {}, [
-      el("h3", { text: "Deck" }),
-      numberField("deck", "brightness", "Brightness at start", 0, 100),
-      numberField("deck", "sleep_after_minutes", "Screens off after (minutes)", 0, 1440, "0 never sleeps. Any key wakes the deck."),
-      numberField("deck", "night_brightness", "Brightness after sunset", 0, 100,
-        "0 leaves the brightness alone. Otherwise the deck dims to this between sunset and sunrise at the weather coordinates."),
-      selectField("deck", "official_software", "If the official app is running", [
-        ["ask", "Ask in the terminal"], ["stop", "Stop it"], ["keep", "Leave it running"]]),
-      colourField("Background for the whole deck",
-        () => (doc.deck.background && doc.deck.background !== BUILT_IN_BACKGROUND) ? doc.deck.background : null,
-        value => change(d => { d.deck.background = value || BUILT_IN_BACKGROUND; }, { silent: true }),
-        () => BUILT_IN_BACKGROUND,
-        "Used by every key and strip panel without its own colour. Set to default restores the original navy."),
-      lookField("Look for the drawn tiles",
-        () => doc.deck.theme || null,
-        value => change(d => { d.deck.theme = value; }, { silent: true }),
-        "Plain",
-        "The clock, date, weather and gauges drawn in a theme's own colours and finish, so they match its icons. A page can choose its own."),
-      (() => {
-        const flash = el("input", { type: "checkbox", id: "pressFlash" });
-        flash.checked = doc.deck.press_flash !== false;
-        flash.addEventListener("change", () => change(d => { d.deck.press_flash = flash.checked; }, { silent: true }));
-        return el("label", { class: "check", for: "pressFlash" }, [flash, el("span", { text: "Flash a key briefly when it is pressed" })]);
-      })(),
-    ]));
-
-    // Long press and double press, deck wide. The actions themselves are set
-    // on each key; these are only the two thresholds that decide what a
-    // gesture was.
-    root.append(el("div", {}, [
-      el("h3", { text: "Long press and double press" }),
-      el("p", { class: "muted", text: "Keys with nothing set for a hold or a double press are unaffected and still act the moment they are pressed." }),
-      numberField("deck", "long_press_ms", "A hold counts after (ms)", 120, 5000,
-        "The long press action runs as soon as this passes, without waiting for you to let go."),
-      numberField("deck", "double_press_ms", "A second press still counts within (ms)", 100, 2000,
-        "A key with a double press action waits this long after you let go before doing its plain action."),
-    ]));
-
-    // Per application pages
-    const focusState = (state && state.focus) || {};
-    const followBox = el("input", { type: "checkbox", id: "followFocus" });
-    followBox.checked = doc.deck.follow_focus === true;
-    followBox.addEventListener("change", () => {
-      change(d => { d.deck.follow_focus = followBox.checked; }, { silent: true });
-      renderSettings();
-    });
-    const matchRows = doc.pages.map((page, index) => {
-      const input = el("input", { type: "text", value: page.match_window || "",
-        placeholder: "e.g. firefox", disabled: !followBox.checked });
-      input.addEventListener("input", () => change(d => {
-        d.pages[index].match_window = input.value.trim() || null;
-      }, { silent: true }));
-      return el("div", { class: "field" }, [el("label", { text: page.name }), input]);
-    });
-    root.append(el("div", { class: "span-all" }, [
-      el("h3", { text: "Per application pages" }),
-      el("label", { class: "check", for: "followFocus" }, [followBox, el("span", { text: "Follow the window that has focus" })]),
-      el("p", { class: "muted", text: "Give a page the name of the program it belongs to and the deck brings it up when that program is in front. It is matched against the window class, the program name and the title, ignoring case, and it is a pattern: firefox|chromium matches either. A page left empty is only reached by hand, and the first empty one is where the deck goes when nothing matches. Switching page yourself sticks until you change window." }),
-      el("div", { class: "row wrap" }, matchRows),
-      numberField("deck", "focus_poll_ms", "Check the focused window every (ms)", 50, 5000,
-        "200 is five times a second, which feels immediate and costs almost nothing."),
-      el("p", { class: "muted", text: focusState.window ? "In front now: " + focusState.window
-        : "Nothing is being watched. On Linux this needs an X11 session with xprop installed; a Wayland session cannot be asked." }),
-    ]));
-
-    // Strip panels: the visible area is a measurement of the deck, shared by all three
-    const visible = doc.strip_visible || { width: 78, height: 78 };
-    const visibleField = (name, labelText) => {
-      const input = el("input", { type: "number", min: 8, max: 200, value: visible[name] });
-      input.addEventListener("input", () => change(d => {
-        d.strip_visible = d.strip_visible || { width: 78, height: 78 };
-        d.strip_visible[name] = parseInt(input.value, 10) || visible[name];
-        updateCropOverlay();
-      }, { silent: true }));
-      return el("div", { class: "field" }, [el("label", { text: labelText }), input]);
+    // Counts the boxes made in this redraw, so each heading gets an id of its own.
+    let groups = 0;
+    /**
+     * <summary>One bordered box of related settings, announced with its heading.</summary>
+     * <param name="heading">The box's h3, built by the caller so each heading
+     * stays findable in this file by its text.</param>
+     * <param name="children">The fields and notes inside, in order.</param>
+     * <returns>The box.</returns>
+     */
+    const group = (heading, children) => {
+      heading.id = "settingsGroup-" + (++groups);
+      return el("div", { class: "group", role: "group", "aria-labelledby": heading.id }, [heading, ...children]);
     };
-    root.append(el("div", {}, [
-      el("h3", { text: "Strip panels" }),
-      el("p", { class: "muted", text: "The three panels on the right show less than the picture they are sent. Clock, date and weather are drawn to fit this visible area; the shaded edges on the deck view are the part that is cut off." }),
-      el("div", { class: "row" }, [visibleField("width", "Visible width (px)"), visibleField("height", "Visible height (px)")]),
-      el("div", { class: "help", html: "Measure it with <span class='kbd'>deckplate calibrate-strip</span> while the daemon is stopped." }),
-    ]));
 
-    // Pictures
-    const gallery = el("div", { class: "gallery" });
-    if (!imageDetails.length) gallery.append(el("p", { class: "muted", text: "No pictures uploaded yet. Upload one from a key's picture picker." }));
-    for (const detail of imageDetails) {
-      const used = detail.used_by.length > 0;
-      const remove = el("button", { type: "button", class: "ghost small danger", text: "Delete", disabled: used,
-        title: used ? "Remove it from the keys that use it first" : "Delete this picture" });
-      remove.addEventListener("click", () => deleteImage(detail));
-      gallery.append(el("div", { class: "gallery-item" }, [
-        el("img", { src: "/api/images/" + encodeURIComponent(detail.name), alt: "" }),
-        el("div", { class: "gallery-text" }, [
-          el("div", { class: "gallery-name", text: detail.name, title: detail.name }),
-          el("div", { class: "help", text: Math.max(1, Math.round(detail.bytes / 1024)) + " KB" + (used ? " · used by " + detail.used_by.join(", ") : " · not used") }),
+    /**
+     * <summary>What each section's page holds, by the section's id.</summary>
+     * <remarks>Each entry builds its boxes when called and returns them in
+     * order, so only the section showing costs anything to draw and every
+     * redraw reads the document as it is at that moment.</remarks>
+     */
+    const pages = {
+      deck: () => {
+        // Strip panels: the visible area is a measurement of the deck, shared by all three
+        const visible = doc.strip_visible || { width: 78, height: 78 };
+        const visibleField = (name, labelText) => {
+          const input = el("input", { type: "number", min: 8, max: 200, value: visible[name] });
+          input.addEventListener("input", () => change(d => {
+            d.strip_visible = d.strip_visible || { width: 78, height: 78 };
+            d.strip_visible[name] = parseInt(input.value, 10) || visible[name];
+            updateCropOverlay();
+          }, { silent: true }));
+          return el("div", { class: "field" }, [el("label", { text: labelText }), input]);
+        };
+        return [
+          group(el("h3", { text: "Brightness and sleep" }), [
+            numberField("deck", "brightness", "Brightness at start", 0, 100),
+            numberField("deck", "sleep_after_minutes", "Screens off after (minutes)", 0, 1440, "0 never sleeps. Any key wakes the deck."),
+            numberField("deck", "night_brightness", "Brightness after sunset", 0, 100,
+              "0 leaves the brightness alone. Otherwise the deck dims to this between sunset and sunrise at the weather coordinates."),
+          ]),
+          group(el("h3", { text: "Look" }), [
+            colourField("Background for the whole deck",
+              () => (doc.deck.background && doc.deck.background !== BUILT_IN_BACKGROUND) ? doc.deck.background : null,
+              value => change(d => { d.deck.background = value || BUILT_IN_BACKGROUND; }, { silent: true }),
+              () => BUILT_IN_BACKGROUND,
+              "Used by every key and strip panel without its own colour. Set to default restores the original navy."),
+            lookField("Look for the drawn tiles",
+              () => doc.deck.theme || null,
+              value => change(d => { d.deck.theme = value; }, { silent: true }),
+              "Plain",
+              "The clock, date, weather and gauges drawn in a theme's own colours and finish, so they match its icons. A page can choose its own."),
+            (() => {
+              const flash = el("input", { type: "checkbox", id: "pressFlash" });
+              flash.checked = doc.deck.press_flash !== false;
+              flash.addEventListener("change", () => change(d => { d.deck.press_flash = flash.checked; }, { silent: true }));
+              return el("label", { class: "check", for: "pressFlash" }, [flash, el("span", { text: "Flash a key briefly when it is pressed" })]);
+            })(),
+          ]),
+          group(el("h3", { text: "Official software" }), [
+            selectField("deck", "official_software", "If the official app is running", [
+              ["ask", "Ask in the terminal"], ["stop", "Stop it"], ["keep", "Leave it running"]]),
+          ]),
+          group(el("h3", { text: "Strip panels" }), [
+            el("p", { class: "muted", text: "The three panels on the right show less than the picture they are sent. Clock, date and weather are drawn to fit this visible area; the shaded edges on the deck view are the part that is cut off." }),
+            visibleField("width", "Visible width (px)"),
+            visibleField("height", "Visible height (px)"),
+            el("div", { class: "help", html: "Measure it with <span class='kbd'>deckplate calibrate-strip</span> while the daemon is stopped." }),
+          ]),
+        ];
+      },
+
+      // Long press and double press, deck wide. The actions themselves are set
+      // on each key; these are only the two thresholds that decide what a
+      // gesture was.
+      presses: () => [
+        group(el("h3", { text: "Long press and double press" }), [
+          el("p", { class: "muted", text: "Keys with nothing set for a hold or a double press are unaffected and still act the moment they are pressed." }),
+          numberField("deck", "long_press_ms", "A hold counts after (ms)", 120, 5000,
+            "The long press action runs as soon as this passes, without waiting for you to let go."),
+          numberField("deck", "double_press_ms", "A second press still counts within (ms)", 100, 2000,
+            "A key with a double press action waits this long after you let go before doing its plain action."),
         ]),
-        remove,
-      ]));
+      ],
+
+      // Per application pages
+      pages: () => {
+        const focusState = (state && state.focus) || {};
+        const followBox = el("input", { type: "checkbox", id: "followFocus" });
+        followBox.checked = doc.deck.follow_focus === true;
+        followBox.addEventListener("change", () => {
+          change(d => { d.deck.follow_focus = followBox.checked; }, { silent: true });
+          renderSettings();
+          const again = document.getElementById("followFocus");
+          if (again) again.focus();
+        });
+        const matchRows = doc.pages.map((page, index) => {
+          const input = el("input", { type: "text", value: page.match_window || "",
+            placeholder: "e.g. firefox", disabled: !followBox.checked });
+          input.addEventListener("input", () => change(d => {
+            d.pages[index].match_window = input.value.trim() || null;
+          }, { silent: true }));
+          return el("div", { class: "field" }, [el("label", { text: page.name }), input]);
+        });
+        return [
+          group(el("h3", { text: "Per application pages" }), [
+            el("label", { class: "check", for: "followFocus" }, [followBox, el("span", { text: "Follow the window that has focus" })]),
+            el("p", { class: "muted", text: "Give a page the name of the program it belongs to and the deck brings it up when that program is in front. It is matched against the window class, the program name and the title, ignoring case, and it is a pattern: firefox|chromium matches either. A page left empty is only reached by hand, and the first empty one is where the deck goes when nothing matches. Switching page yourself sticks until you change window." }),
+            ...matchRows,
+          ]),
+          group(el("h3", { text: "Watching" }), [
+            numberField("deck", "focus_poll_ms", "Check the focused window every (ms)", 50, 5000,
+              "200 is five times a second, which feels immediate and costs almost nothing."),
+            el("p", { class: "muted", text: focusState.window ? "In front now: " + focusState.window
+              : "Nothing is being watched. On Linux this needs an X11 session with xprop installed; a Wayland session cannot be asked." }),
+          ]),
+        ];
+      },
+
+      pictures: () => {
+        const gallery = el("div", { class: "gallery" });
+        if (!imageDetails.length) gallery.append(el("p", { class: "muted", text: "No pictures uploaded yet. Upload one from a key's picture picker." }));
+        for (const detail of imageDetails) {
+          const used = detail.used_by.length > 0;
+          const remove = el("button", { type: "button", class: "ghost small danger", text: "Delete", disabled: used,
+            "aria-label": "Delete " + detail.name,
+            title: used ? "Remove it from the keys that use it first" : "Delete this picture" });
+          remove.addEventListener("click", () => deleteImage(detail));
+          gallery.append(el("div", { class: "gallery-item" }, [
+            el("img", { src: "/api/images/" + encodeURIComponent(detail.name), alt: "" }),
+            el("div", { class: "gallery-text" }, [
+              el("div", { class: "gallery-name", text: detail.name, title: detail.name }),
+              el("div", { class: "help", text: Math.max(1, Math.round(detail.bytes / 1024)) + " KB" + (used ? " · used by " + detail.used_by.join(", ") : " · not used") }),
+            ]),
+            remove,
+          ]));
+        }
+        return [
+          group(el("h3", { text: "Pictures" }), [
+            el("p", { class: "muted", html: "Uploaded pictures live in <span class='kbd'>" + (imageFolder || "the images folder next to the config") + "</span>. A picture in use cannot be deleted until no key shows it." }),
+            gallery,
+          ]),
+        ];
+      },
+
+      media: () => {
+        const kodiTokenField = textField("kodi", "token_file", "Credentials file");
+        return [
+          group(el("h3", { text: "Media centre" }), [
+            textField("kodi", "url", "JSON RPC address"),
+            kodiTokenField,
+            el("div", { class: "help", text: "A file outside the config folder holding \"Basic\" and the base64 of user:password, as Kodi's web interface wants. Leave empty for none, or write one from a username and password below." }),
+            credentialsFields(() => (doc.kodi.token_file || "").trim(), () => kodiTokenPath(doc.kodi.url || ""), path => {
+              kodiTokenField.querySelector("input").value = path;
+              change(d => { d.kodi.token_file = path; }, { silent: true });
+            }),
+          ]),
+        ];
+      },
+
+      application: () => [
+        // The tray icon. The daemon follows the saved config, so the tick works
+        // without a restart; whether the machine can show one is the daemon's
+        // log's business.
+        group(el("h3", { text: "Tray icon" }), [
+          (() => {
+            const tray = el("input", { type: "checkbox", id: "trayEnabled" });
+            tray.checked = !doc.tray || doc.tray.enabled !== false;
+            tray.addEventListener("change", () => change(d => { d.tray = d.tray || {}; d.tray.enabled = tray.checked; }, { silent: true }));
+            return el("label", { class: "check", for: "trayEnabled" }, [tray, el("span", { text: "Show a Deckplate icon in the system tray while the daemon runs" })]);
+          })(),
+          el("p", { class: "muted", text: "The icon opens this window or quits the daemon. It needs the pystray package, and on Linux a tray to sit in; the daemon says in its log when it cannot show one." }),
+        ]),
+        // This window's own arrangement: the viewer's, kept in the browser,
+        // not a setting of the deck.
+        group(el("h3", { text: "This window" }), [
+          (() => {
+            const where = el("select", {}, [
+              el("option", { value: "below", text: "Under the deck" }),
+              el("option", { value: "beside", text: "Beside the deck" }),
+            ]);
+            where.value = editorBelow ? "below" : "beside";
+            where.addEventListener("change", () => setEditorBelow(where.value === "below"));
+            return el("div", { class: "field" }, [el("label", { text: "Editor position" }), where,
+              el("div", { class: "help", text: "Under the deck the editor has the full width and the deck is drawn smaller to leave it in view. Remembered by this browser only." })]);
+          })(),
+        ]),
+        // Server, read only
+        group(el("h3", { text: "Local API" }), [
+          el("p", { class: "muted", html: "Listening on <span class='kbd'>" + doc.server.bind + ":" + doc.server.port + "</span>. Change <span class='kbd'>[server]</span> in the config file and restart the daemon to alter it." }),
+          el("p", { class: "muted", html: "Config file: <span class='kbd'>" + (state && state.config_path ? state.config_path : "") + "</span>" }),
+        ]),
+      ],
+    };
+
+    root.append(...pages[section.id]());
+    // Tie each field's label to its control. The field builders are shared
+    // with the key editor and put the two side by side with nothing joining
+    // them, which leaves the control without a name for a screen reader and
+    // makes a click on the label do nothing. The first control in the field
+    // is the one the label is for.
+    let fields = 0;
+    for (const field of root.querySelectorAll(".field")) {
+      const label = field.querySelector(":scope > label");
+      const control = field.querySelector("input, select, textarea");
+      if (!label || label.htmlFor || !control) continue;
+      if (!control.id) control.id = "settingsField-" + (++fields);
+      label.htmlFor = control.id;
     }
-    root.append(el("div", { class: "span-all" }, [
-      el("h3", { text: "Pictures" }),
-      el("p", { class: "muted", html: "Uploaded pictures live in <span class='kbd'>" + (imageFolder || "the images folder next to the config") + "</span>. A picture in use cannot be deleted until no key shows it." }),
-      gallery,
-    ]));
-
-    // Server, read only
-    const kodiTokenField = textField("kodi", "token_file", "Credentials file");
-    root.append(el("div", {}, [
-      el("h3", { text: "Media centre" }),
-      el("p", { class: "muted", text: "Where Kodi answers, for every key that sends it a remote control action." }),
-      textField("kodi", "url", "JSON RPC address"),
-      kodiTokenField,
-      el("div", { class: "help", text: "A file outside the config folder holding \"Basic\" and the base64 of user:password, as Kodi's web interface wants. Leave empty for none, or write one from a username and password below." }),
-      credentialsFields(() => (doc.kodi.token_file || "").trim(), () => kodiTokenPath(doc.kodi.url || ""), path => {
-        kodiTokenField.querySelector("input").value = path;
-        change(d => { d.kodi.token_file = path; }, { silent: true });
-      }),
-    ]));
-
-    // The tray icon. The daemon follows the saved config, so the tick works
-    // without a restart; whether the machine can show one is the daemon's
-    // log's business.
-    root.append(el("div", {}, [
-      el("h3", { text: "Tray icon" }),
-      (() => {
-        const tray = el("input", { type: "checkbox", id: "trayEnabled" });
-        tray.checked = !doc.tray || doc.tray.enabled !== false;
-        tray.addEventListener("change", () => change(d => { d.tray = d.tray || {}; d.tray.enabled = tray.checked; }, { silent: true }));
-        return el("label", { class: "check", for: "trayEnabled" }, [tray, el("span", { text: "Show a Deckplate icon in the system tray while the daemon runs" })]);
-      })(),
-      el("p", { class: "muted", text: "The icon opens this window or quits the daemon. It needs the pystray package, and on Linux a tray to sit in; the daemon says in its log when it cannot show one." }),
-    ]));
-
-    // This window's own arrangement: the viewer's, kept in the browser,
-    // not a setting of the deck.
-    root.append(el("div", {}, [
-      el("h3", { text: "This window" }),
-      (() => {
-        const where = el("select", {}, [
-          el("option", { value: "below", text: "Under the deck" }),
-          el("option", { value: "beside", text: "Beside the deck" }),
-        ]);
-        where.value = editorBelow ? "below" : "beside";
-        where.addEventListener("change", () => setEditorBelow(where.value === "below"));
-        return el("div", { class: "field" }, [el("label", { text: "Editor position" }), where,
-          el("div", { class: "help", text: "Under the deck the editor has the full width and the deck is drawn smaller to leave it in view. Remembered by this browser only." })]);
-      })(),
-    ]));
-
-    root.append(el("div", {}, [
-      el("h3", { text: "Local API" }),
-      el("p", { class: "muted", html: "Listening on <span class='kbd'>" + doc.server.bind + ":" + doc.server.port + "</span>. Change <span class='kbd'>[server]</span> in the config file and restart the daemon to alter it." }),
-      el("p", { class: "muted", html: "Config file: <span class='kbd'>" + (state && state.config_path ? state.config_path : "") + "</span>" }),
-    ]));
+    root.scrollTop = scrolled;
   }
 
   /**
