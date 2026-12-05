@@ -286,6 +286,9 @@
    * <remarks>
    * Only a hold, a boost or a repeat ever shows it. Kept as null while every
    * part is default, so a key that never touched it writes nothing to the file.
+   * The "none" style reaches one thing beyond the running border: the daemon
+   * also leaves the outline off a key with no picture and no label, and the
+   * help under the choice says so.
    * </remarks>
    */
   function markFields() {
@@ -308,7 +311,7 @@
     box.append(el("div", { class: "field" }, [
       el("label", { text: "Running border" }),
       style,
-      el("div", { class: "help", text: "Shown while a hold, boost or repeat on this key is running. Automatic blinks a repeat, which only fires now and then, and keeps a steady border for a hold or a boost, which hold a key down." }),
+      el("div", { class: "help", text: "Shown while a hold, boost or repeat on this key is running. Automatic blinks a repeat, which only fires now and then, and keeps a steady border for a hold or a boost, which hold a key down. No border also takes away the thin outline a key with no picture and no label is otherwise given, so the key cannot be seen at all." }),
     ]));
 
     box.append(colourField("Border colour", () => read().colour,

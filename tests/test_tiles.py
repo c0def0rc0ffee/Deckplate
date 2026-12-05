@@ -638,3 +638,25 @@ def test_the_synology_tile_draws_each_view_and_reads_sizes_as_dsm_does():
         ["500 B", "1.5 KB", "512 GB", "3.1 TB", "150 TB"]
     assert [tiles.uptime_text(s) for s in (300000, 18600, 720)] == ["up 3 d 11 h", "up 5 h 10 m", "up 12 m"]
     assert tiles.volume_label("volume_1") == "Volume 1"
+
+
+def test_no_border_also_takes_the_outline_off_a_blank_key(tmp_path):
+    """<summary>A key with an action, no picture and no label loses its outline when its running border is "none".</summary>
+    <remarks>
+    The outline is there so a key that does something can be seen to be live.
+    A key set to no border is the one case where that is not wanted: on a
+    wallpaper it must be the bare slice, and on a plain page the bare
+    background, so the key is hidden. Every other style keeps the outline,
+    and a key with a label is not touched by the setting at all.
+    </remarks>"""
+    from deckplate.config import Action, MarkSettings
+    backdrop = tiles.wallpaper_slice(_gradient(tmp_path), SIZE, (142, 158), 0, 0)
+    hidden = KeyConfig(0, 0, action=Action("sleep"), mark=MarkSettings(style="none"))
+    assert ImageChops.difference(tiles.key_tile(hidden, SIZE, backdrop=backdrop), backdrop).getbbox() is None
+    assert not differs_from_blank(tiles.key_tile(hidden, SIZE))
+    for style in ("auto", "steady", "blink"):
+        shown = KeyConfig(0, 0, action=Action("sleep"), mark=MarkSettings(style=style))
+        assert ImageChops.difference(tiles.key_tile(shown, SIZE, backdrop=backdrop), backdrop).getbbox() is not None
+        assert differs_from_blank(tiles.key_tile(shown, SIZE))
+    labelled = KeyConfig(0, 0, label="Web", mark=MarkSettings(style="none"))
+    assert differs_from_blank(tiles.key_tile(labelled, SIZE))

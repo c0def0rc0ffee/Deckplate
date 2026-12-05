@@ -20,7 +20,7 @@ Thirteen icon themes ship with the app. The first five are general:
   printer and software, then the home lab: server, network storage,
   firewall, network, router, VPN, cloud and database, with a film reel and
   a television set for the movie and series libraries, five launchers:
-  a game controller, a meeting, a file sync, an assistant and a rocket, and
+  a game controller, a meeting, a file sync, a helper and a rocket, and
   three for the desktop keys: a coffee mug for Stay Awake, a struck through
   bell for Do Not Disturb and a remote control for the media centre.
 - "Sherbet" and "Lagoon", every Controls and Desktop icon again, repainted

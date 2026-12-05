@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A key whose running border is set to No border has no border of any kind.
+  A key with an action but no picture and no label is given a thin outline
+  in the theme's accent so it can be seen to be live, and that outline was
+  still drawn on a key set to No border, green in Wrist Console. It is now
+  left off, so such a key on a wallpaper page shows the wallpaper and
+  nothing else. Every other border choice keeps the outline, and the help
+  under the choice says what No border takes away.
 - The settings window is laid out afresh. Its sections are a list down the
   left, Deck, Presses, Pages, Pictures, Media centre and Application, each
   with a picture, and the one chosen fills the right in bordered boxes with

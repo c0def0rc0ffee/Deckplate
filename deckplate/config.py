@@ -264,6 +264,10 @@ class MarkSettings:
     still runs its action; it simply gives no sign that it is running, which
     is easy to mistake for the action having failed.
 
+    "none" is read on every key in one more place: a key with an action but
+    no picture and no label is normally outlined so it can be seen to be
+    live, and "none" takes that outline away as well.
+
     A short flash_ms costs a redraw and a commit every half cycle, for every
     marked key at once, so the floor is there to stop a page of blinking keys
     filling the USB link with border redraws.

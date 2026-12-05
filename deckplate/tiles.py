@@ -113,7 +113,10 @@ def key_tile(key: KeyConfig | None, size: int, active: bool = False,
     the deck shows for configs that set more than one.
     A key that is an action but shows nothing at all still gets an outline,
     so a mistyped picture path leaves a visibly live key rather than a gap
-    that looks like a dead position.
+    that looks like a dead position. The one exception is a key whose
+    running border is set to "none": that is somebody saying this key is to
+    have no border, so it gets no outline either, which is how a key is
+    hidden in a wallpaper.
     This is the still path only. A key with an animation or an animated
     picture file goes through <see cref="key_frames"/> instead, and calling
     this on one gives its first frame at best.
@@ -121,6 +124,7 @@ def key_tile(key: KeyConfig | None, size: int, active: bool = False,
     """
     background = key_background(key, default_background)
     accent = look.palette.accent if look is not None else images.ACCENT
+    outlined = key is not None and key.mark.style != "none"
     if key is None:
         return backdrop.copy() if backdrop is not None else images.solid(background, size)
     if key.image is not None:
@@ -131,7 +135,7 @@ def key_tile(key: KeyConfig | None, size: int, active: bool = False,
         tile = backdrop.copy()
         if key.label:
             tile = with_label(tile, key.label, look)
-        else:
+        elif outlined:
             # an action with no picture and no label still gets a visible mark
             draw = ImageDraw.Draw(tile)
             draw.rectangle([0, 0, size - 1, size - 1], outline=accent, width=2)
@@ -140,9 +144,10 @@ def key_tile(key: KeyConfig | None, size: int, active: bool = False,
         tile = label_tile(key.label, size, background, look)
     else:
         tile = images.solid(background, size)
-        # an action with no picture and no label still gets a visible mark
-        draw = ImageDraw.Draw(tile)
-        draw.rectangle([0, 0, size - 1, size - 1], outline=accent, width=2)
+        if outlined:
+            # an action with no picture and no label still gets a visible mark
+            draw = ImageDraw.Draw(tile)
+            draw.rectangle([0, 0, size - 1, size - 1], outline=accent, width=2)
     if active:
         _draw_mark(tile, mark_colour or HOLDING)
     return tile
